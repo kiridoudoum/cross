@@ -1,0 +1,51 @@
+name: Fabrique Cross
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fabrique:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Applis Mac et Windows
+        run: |
+          unzip -q source.zip
+          npm install --no-save --no-package-lock @electron/packager@20.3.1
+          node fabrique.mjs
+      - name: Signature et archives
+        run: |
+          cd sortie
+          for a in arm64 x64; do
+            codesign --force --deep --sign - Cross-darwin-$a/Cross.app
+            codesign --verify --deep --strict Cross-darwin-$a/Cross.app
+            ditto -c -k --keepParent Cross-darwin-$a/Cross.app Cross-mac-$a.zip
+          done
+          mv Cross-win32-x64 Cross
+          zip -qr9 Cross-windows.zip Cross
+          ls -la *.zip
+      - name: Essai sur Mac
+        run: |
+          sortie/Cross-darwin-arm64/Cross.app/Contents/MacOS/Cross > essai.log 2>&1 &
+          P=$!
+          sleep 12
+          if kill -0 $P; then echo "Cross tourne"; screencapture -x ecran.png || true; kill $P; else cat essai.log; exit 1; fi
+          cat essai.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai
+          path: |
+            ecran.png
+            essai.log
+          if-no-files-found: ignore
+      - name: Mise en ligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=v$(node -p "require('./app/package.json').version")
+          gh release delete $V --yes --cleanup-tag || true
+          gh release create $V sortie/Cross-mac-arm64.zip sortie/Cross-mac-x64.zip sortie/Cross-windows.zip --target main --title "Cross ${V#v}" --notes "Le launcher Cross pour Mac et Windows. Sur Mac : au premier lancement, Réglages, Confidentialité et sécurité, Ouvrir quand même."
