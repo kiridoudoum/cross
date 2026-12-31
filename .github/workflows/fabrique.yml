@@ -51,13 +51,14 @@ jobs:
         with:
           name: applis
       - name: Installeur en un clic
-        shell: bash
+        shell: pwsh
         run: |
-          unzip -q source.zip
-          unzip -q Cross-windows.zip
+          Expand-Archive source.zip .
+          Expand-Archive Cross-windows.zip .
           cd app
           npx --yes electron-builder@26.18.0 --win nsis --x64 --prepackaged ../Cross --config installeur.json --publish never
-          ls -la ../installeur
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem ../installeur
       - name: Essai de l'installeur
         shell: pwsh
         run: |
